@@ -15,6 +15,10 @@ except for the version reply and some code nothing uses. See
 run through the whole protocol with `pico/`, which checks every frame against
 this document and timestamps it; the timings given here come from there.
 
+Two more dumps, from an X8R and from an R168 (a third-party receiver that runs
+X8R firmware), turned out to be the same two builds again: the X8R has the XSR
+build, the R168 the X4R build. See [X8R and R168](#x8r-and-r168).
+
 The same bootloader source serves the ACCST-generation STM32 devices: X4R,
 X8R, XSR, R161 and the XJT modules, among others. ACCESS-generation devices (RX6R
 ACCESS, G-RX8, ISRM, Archer X…), and later ACCST ones like the XJT-Lite, use
@@ -176,7 +180,8 @@ The contents depend on the bootloader build:
 | 4..5  | low 16 bits of the word at `0x08002020` (in the application's vector table) | high 16 bits of the same word |
 
 So an XSR answers `78 56 34 12` whatever firmware is installed (checked with
-an official v2.1.0 installed, whose word at `0x08002020` is `0x0014`). A host
+an official v2.1.0 installed, whose word at `0x08002020` is `0x0014`). An X8R
+gives the same reply. An R168, which has the X4R build, answers `ff ff 14 00`. A host
 can't rely on the contents. EdgeTX ignores them. See
 [What the bootloader reveals](#what-the-bootloader-reveals) for what the X4R
 build's values are in practice.
@@ -255,6 +260,8 @@ Flash programming `[0x0800087c]`:
   address, then programs 32-bit words from `address` to `address + size`. The
   address should be page-aligned. A size that isn't a multiple of 4 still
   programs the whole last word.
+- Only the pages a block is written to are erased. A shorter image leaves the
+  end of a longer, older one in flash (see [X8R and R168](#x8r-and-r168)).
 - `0x08001C00`–`0x08001FFF` is the bootloader's own config page (below). It
   is **not** covered by the write protection and is accepted as a target, so
   a `.frk` that writes there can break the jump to the application or the
@@ -271,9 +278,12 @@ page:
 | `0x04` | `0xF7FFDFFF`       | bitwise complement of the above                   |
 | `0x08` | `0x12345678`       | sent as the version reply by the XSR build; not used by the X4R build |
 | `0x0C` | `0x9ABCDEF0`       | "application valid" magic                         |
+| `0x10` | `0x55`             | unknown                                           |
 | `0x14` | GPIOB, pin 9       | LED                                               |
 | `0x1C` | GPIOB, pin 8       | LED                                               |
 | `0x24` | GPIOA, pin 2       | S.Port transmit enable                            |
+| `0x2C` | GPIOB, pin 10      | S.Port USART TX                                   |
+| `0x34` | GPIOB, pin 11      | S.Port USART RX                                   |
 | `0x3C` | `0x40004800`       | primary USART (USART3)                            |
 | `0x40` | `0`                | `0x55` enables a second USART, from `0x6C`        |
 
@@ -283,7 +293,7 @@ the same shape at `0x08001C70` (application at `0x08005800`) isn't referenced
 by the code.
 
 The X4R and XSR dumps have byte-identical config pages
-(`0x08001C00`–`0x08001FFF`).
+(`0x08001C00`–`0x08001FFF`), and so do the X8R and R168 dumps.
 
 ## What the bootloader reveals
 
@@ -376,6 +386,44 @@ What differs:
   from `0x080008fc` to `0x08000a22` is in the X4R build only as well; it
   hasn't been analysed.
 - The C runtime startup code differs slightly.
+
+### X8R and R168
+
+The R168 is a third-party receiver compatible with the X8R. Its bootloader and
+that of an original X8R were dumped over S.Port:
+
+|                                  | R168                       | X8R                        |
+|----------------------------------|----------------------------|----------------------------|
+| Build                            | X4R                        | XSR                        |
+| Initial SP, reset vector         | `0x20001C68`, `0x08001B09` | `0x20001868`, `0x08001949` |
+| Table and magics at `0x08000400` | yes                        | no                         |
+| LCG constants                    | `0x08001888`               | `0x08001690`               |
+| `ACK_VERSION`, bytes 2..5        | `ff ff 14 00`              | `78 56 34 12`              |
+
+SHA-256 of the 8 KB dumps (`0x08000000`–`0x08001FFF`), to compare with others:
+
+```
+R168  b1e7258fe5f7b79e2ad0cfc61a96c25d70503d0da9dc05b66d2634be3e500570
+X8R   5c6f68db725f94af3d4575eb423aae5e8f5c2ed795386542ee173d3ab090e61b
+```
+
+The two differ in 6636 bytes, the same count as the X4R and XSR dumps, and the
+code cited in the table above is at the X4R addresses in the R168 and at the
+XSR addresses in the X8R. Neither was compared byte for byte with the X4R and
+XSR dumps themselves.
+
+So the build doesn't follow the firmware: both receivers run the same images.
+The R168 files are byte-identical to FrSky's X8R ones, for both FCC and LBT:
+
+| R168 file                              | X8R file                                 |
+|----------------------------------------|------------------------------------------|
+| `R168_V1_FCC.frk`, `R168_V1_(EU)LBT.frk` | `X8R_FCC_180322.frk`, `X8R_LBT_180322.frk` |
+| `R168_V2_FCC.frk`, `R168_V2_(EU)LBT.frk` | `X8R_ACCST_2.1.0_FCC.frk`, `X8R_ACCST_2.1.0_LBT.frk` |
+
+Full 64 KB dumps also show leftovers of older firmware. Both receivers had
+v2.1.0 LBT installed, which ends at `0x08009BFF`. After that, the R168 still
+had the last 2 KB of the 180322 LBT image, and the X8R the last 1 KB of the
+`X8R_LBT_build151118.frk` one.
 
 ## Notes on the EdgeTX implementation
 
