@@ -24,5 +24,7 @@ bootloader that flashes them.
 - `flashdump/`: a firmware that dumps the receiver's flash, bootloader
   included, over S.Port.
 - `pico/`: a Raspberry Pi Pico S.Port uploader and line capture tool.
+- `ftdi/`: a simpler uploader and dump capture tool for an FT232R USB-serial
+  adapter, a diode and a resistor.
 
 Firmware images aren't included: FrSky's aren't ours to distribute.
